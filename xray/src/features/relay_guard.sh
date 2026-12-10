@@ -221,7 +221,7 @@ selectRelayGuardProfile() {
 
 # Enable the guard on a profile, or change its expected IP and interval.
 configureRelayGuard() {
-    local profileId=$1 profile detectedIp expectedIp intervalChoice interval wasBlocked blocked=false reason= newState
+    local profileId=$1 profile detectedIp expectedIp intervalChoice interval wasBlocked blocked=false reason="" newState
     ensureRelayStateV2 || return 1
     profile=$(jq -c --arg id "${profileId}" 'first(.profiles[] | select(.id == $id))' "${relayStateFile}") || return 1
     if ! relayProfileSupportsGuard "${profile}"; then
