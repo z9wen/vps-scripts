@@ -262,18 +262,26 @@ manageHysteria2() {
         echoContent yellow "3.切换为 aggressive [吞吐优先]"
         echoContent yellow "4.端口跳跃[当前: $(currentPortHopRange || echo 未启用)]"
         echoContent yellow "5.HTTP/3伪装[当前: $(describeHysteria2Masquerade)]"
-        echoContent yellow "0.返回主菜单"
+        echoContent yellow "0.返回上一级"
+        echoContent yellow "00.返回主菜单"
         echoContent red "========================================================="
-        read -r -p "请选择:" manageChoice
+        read -r -p "请选择:" manageChoice || exit 0
 
         case ${manageChoice} in
             1) setHysteria2BbrProfile conservative ;;
             2) setHysteria2BbrProfile standard ;;
             3) setHysteria2BbrProfile aggressive ;;
-            4) managePortHopping ;;
+            4)
+                managePortHopping
+                [[ "${menuNav}" == "main" ]] && return 0
+                menuNav=
+                ;;
             5) setHysteria2Masquerade ;;
-            0) return ;;
-            *) echoContent red " ---> 请输入 0-5" ;;
+            0 | 00)
+                menuNavigate "${manageChoice}"
+                return 0
+                ;;
+            *) echoContent red " ---> 请输入 0-5 或 00" ;;
         esac
     done
 }

@@ -387,7 +387,7 @@ manageAccount() {
         echoContent yellow "4.查看分享链接和二维码"
         echoContent yellow "0.返回主菜单"
         echoContent red "=============================================================="
-        read -r -p "请输入:" manageAccountStatus
+        read -r -p "请输入:" manageAccountStatus || exit 0
         case ${manageAccountStatus} in
             1) listAccounts ;;
             2) addUser ;;

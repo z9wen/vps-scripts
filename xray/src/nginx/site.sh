@@ -220,8 +220,11 @@ updateNginxBlog() {
         echoContent yellow "$((templateIndex + 1)).${nginxTemplates[templateIndex]%%|*}"
     done
     echoContent yellow "${redirectOption}.重定向网站（不使用伪装站）"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     echoContent red "=============================================================="
     read -r -p "请选择:" selectInstallNginxBlogType
+    menuNavigate "${selectInstallNginxBlogType}" && return 0
 
     if [[ "${selectInstallNginxBlogType}" == "${redirectOption}" ]]; then
         echoContent red "\n=============================================================="

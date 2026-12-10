@@ -84,9 +84,12 @@ xrayVersionManageMenu() {
     echoContent yellow "7.更新geosite、geoip"
     echoContent yellow "8.设置自动更新geo文件[每天凌晨更新]"
     echoContent yellow "9.查看日志"
+    echoContent yellow "0.返回主菜单"
     echoContent red "=============================================================="
     read -r -p "请选择:" selectXrayType
-    if [[ "${selectXrayType}" == "1" ]]; then
+    if [[ "${selectXrayType}" == "0" ]]; then
+        menuNav=main
+    elif [[ "${selectXrayType}" == "1" ]]; then
         updateXray stable
     elif [[ "${selectXrayType}" == "2" ]]; then
         updateXray prerelease

@@ -23,8 +23,11 @@ ipv6Routing() {
     echoContent yellow "2.添加域名"
     echoContent yellow "3.设置IPv6全局"
     echoContent yellow "4.卸载IPv6分流"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     echoContent red "=============================================================="
     read -r -p "请选择:" ipv6Status
+    menuNavigate "${ipv6Status}" && return 0
     if [[ "${ipv6Status}" == "1" ]]; then
         showIPv6Routing
         exit 0
@@ -279,8 +282,11 @@ warpRoutingReg() {
     echoContent yellow "2.添加域名"
     echoContent yellow "3.设置WARP全局"
     echoContent yellow "4.卸载WARP分流"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     echoContent red "=============================================================="
     read -r -p "请选择:" warpStatus
+    menuNavigate "${warpStatus}" && return 0
     installWarpReg
     readConfigWarpReg
     local address=
@@ -369,6 +375,7 @@ routingToolsMenu() {
     echoContent yellow "4.Socks5分流【替换任意门分流】"
     echoContent yellow "5.DNS分流"
     echoContent yellow "6.SNI反向代理分流"
+    echoContent yellow "0.返回主菜单"
 
     read -r -p "请选择:" selectType
 
@@ -391,8 +398,17 @@ routingToolsMenu() {
         6)
             sniRouting 1
             ;;
+        0)
+            menuNav=main
+            ;;
     esac
-
+    local status=$?
+    # "返回上一级" from one of the tools: show this menu again.
+    if menuShowAgain; then
+        routingToolsMenu "$@"
+        return
+    fi
+    return "${status}"
 }
 # SNI reverse proxy split routing
 sniRouting() {
@@ -408,6 +424,8 @@ sniRouting() {
 
     echoContent yellow "1.添加"
     echoContent yellow "2.卸载"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择:" selectType
 
     case ${selectType} in
@@ -416,6 +434,9 @@ sniRouting() {
             ;;
         2)
             removeUnlockSNI
+            ;;
+        0 | 00)
+            menuNavigate "${selectType}"
             ;;
     esac
 }

@@ -184,7 +184,8 @@ managePortHopping() {
     fi
     echoContent yellow "1.启用/修改端口范围"
     echoContent yellow "2.关闭端口跳跃"
-    echoContent yellow "0.返回"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择:" answer
     case ${answer} in
         1)
@@ -196,5 +197,6 @@ managePortHopping() {
             disablePortHopping
             echoContent yellow " ---> 请重新获取订阅/分享链接"
             ;;
+        00) menuNavigate 00 ;;
     esac
 }

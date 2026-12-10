@@ -96,6 +96,8 @@ addCorePort() {
     echoContent yellow "1.查看已添加端口"
     echoContent yellow "2.添加端口"
     echoContent yellow "3.删除端口"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     echoContent red "=============================================================="
     local selectNewPortType newPort defaultPort portIndex selected port
     read -r -p "请选择:" selectNewPortType
@@ -135,6 +137,7 @@ addCorePort() {
             echoContent green " ---> 端口 ${selected} 已删除"
             restartXray || return 1
             ;;
+        0 | 00) menuNavigate "${selectNewPortType}" ;;
         *)
             echoContent red " ---> 选择错误"
             ;;

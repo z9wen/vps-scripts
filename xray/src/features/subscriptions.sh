@@ -160,8 +160,11 @@ addSubscribeMenu() {
     echoContent skyBlue "\n===================== 添加其他机器订阅 ======================="
     echoContent yellow "1.添加"
     echoContent yellow "2.移除"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     echoContent red "=============================================================="
     read -r -p "请选择:" addSubscribeStatus
+    menuNavigate "${addSubscribeStatus}" && return 0
     if [[ "${addSubscribeStatus}" == "1" ]]; then
         addOtherSubscribe
     elif [[ "${addSubscribeStatus}" == "2" ]]; then
@@ -197,10 +200,14 @@ manageSubscriptions() {
         echoContent yellow "2.管理其他机器订阅"
         echoContent yellow "0.返回主菜单"
         echoContent red "=============================================================="
-        read -r -p "请选择:" subscriptionManageStatus
+        read -r -p "请选择:" subscriptionManageStatus || exit 0
         case ${subscriptionManageStatus} in
             1) subscribe ;;
-            2) addSubscribeMenu ;;
+            2)
+                addSubscribeMenu
+                [[ "${menuNav}" == "main" ]] && return 0
+                menuShowAgain && continue
+                ;;
             0) return ;;
             *) echoContent red " ---> 请输入 0-2" ;;
         esac
