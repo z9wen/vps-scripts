@@ -7460,7 +7460,7 @@ selectRelayGuardProfile() {
 
 # Enable the guard on a profile, or change its expected IP and interval.
 configureRelayGuard() {
-    local profileId=$1 profile detectedIp expectedIp intervalChoice interval wasBlocked blocked=false reason= newState
+    local profileId=$1 profile detectedIp expectedIp intervalChoice interval wasBlocked blocked=false reason="" newState
     ensureRelayStateV2 || return 1
     profile=$(jq -c --arg id "${profileId}" 'first(.profiles[] | select(.id == $id))' "${relayStateFile}") || return 1
     if ! relayProfileSupportsGuard "${profile}"; then
@@ -8970,7 +8970,7 @@ menu() {
     while true; do
         menuNav=
         echoContent red "\n=============================================================="
-        echoContent green "当前版本：v2026.12.10.1796877782"
+        echoContent green "当前版本：v2026.12.10.1796877897"
         echoContent green "描述：Xray 一键安装管理脚本\c"
         showInstallStatus
         echoContent skyBlue "快捷命令：xraya"
