@@ -1831,8 +1831,11 @@ updateNginxBlog() {
         echoContent yellow "$((templateIndex + 1)).${nginxTemplates[templateIndex]%%|*}"
     done
     echoContent yellow "${redirectOption}.重定向网站（不使用伪装站）"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     echoContent red "=============================================================="
     read -r -p "请选择:" selectInstallNginxBlogType
+    menuNavigate "${selectInstallNginxBlogType}" && return 0
 
     if [[ "${selectInstallNginxBlogType}" == "${redirectOption}" ]]; then
         echoContent red "\n=============================================================="
@@ -2790,9 +2793,12 @@ xrayVersionManageMenu() {
     echoContent yellow "7.更新geosite、geoip"
     echoContent yellow "8.设置自动更新geo文件[每天凌晨更新]"
     echoContent yellow "9.查看日志"
+    echoContent yellow "0.返回主菜单"
     echoContent red "=============================================================="
     read -r -p "请选择:" selectXrayType
-    if [[ "${selectXrayType}" == "1" ]]; then
+    if [[ "${selectXrayType}" == "0" ]]; then
+        menuNav=main
+    elif [[ "${selectXrayType}" == "1" ]]; then
         updateXray stable
     elif [[ "${selectXrayType}" == "2" ]]; then
         updateXray prerelease
@@ -4072,18 +4078,26 @@ manageHysteria2() {
         echoContent yellow "3.切换为 aggressive [吞吐优先]"
         echoContent yellow "4.端口跳跃[当前: $(currentPortHopRange || echo 未启用)]"
         echoContent yellow "5.HTTP/3伪装[当前: $(describeHysteria2Masquerade)]"
-        echoContent yellow "0.返回主菜单"
+        echoContent yellow "0.返回上一级"
+        echoContent yellow "00.返回主菜单"
         echoContent red "========================================================="
-        read -r -p "请选择:" manageChoice
+        read -r -p "请选择:" manageChoice || exit 0
 
         case ${manageChoice} in
             1) setHysteria2BbrProfile conservative ;;
             2) setHysteria2BbrProfile standard ;;
             3) setHysteria2BbrProfile aggressive ;;
-            4) managePortHopping ;;
+            4)
+                managePortHopping
+                [[ "${menuNav}" == "main" ]] && return 0
+                menuNav=
+                ;;
             5) setHysteria2Masquerade ;;
-            0) return ;;
-            *) echoContent red " ---> 请输入 0-5" ;;
+            0 | 00)
+                menuNavigate "${manageChoice}"
+                return 0
+                ;;
+            *) echoContent red " ---> 请输入 0-5 或 00" ;;
         esac
     done
 }
@@ -4273,7 +4287,8 @@ managePortHopping() {
     fi
     echoContent yellow "1.启用/修改端口范围"
     echoContent yellow "2.关闭端口跳跃"
-    echoContent yellow "0.返回"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择:" answer
     case ${answer} in
         1)
@@ -4285,6 +4300,7 @@ managePortHopping() {
             disablePortHopping
             echoContent yellow " ---> 请重新获取订阅/分享链接"
             ;;
+        00) menuNavigate 00 ;;
     esac
 }
 # Users of an inbound config, one JSON object per line, keyed like
@@ -4849,8 +4865,11 @@ addSubscribeMenu() {
     echoContent skyBlue "\n===================== 添加其他机器订阅 ======================="
     echoContent yellow "1.添加"
     echoContent yellow "2.移除"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     echoContent red "=============================================================="
     read -r -p "请选择:" addSubscribeStatus
+    menuNavigate "${addSubscribeStatus}" && return 0
     if [[ "${addSubscribeStatus}" == "1" ]]; then
         addOtherSubscribe
     elif [[ "${addSubscribeStatus}" == "2" ]]; then
@@ -4886,10 +4905,14 @@ manageSubscriptions() {
         echoContent yellow "2.管理其他机器订阅"
         echoContent yellow "0.返回主菜单"
         echoContent red "=============================================================="
-        read -r -p "请选择:" subscriptionManageStatus
+        read -r -p "请选择:" subscriptionManageStatus || exit 0
         case ${subscriptionManageStatus} in
             1) subscribe ;;
-            2) addSubscribeMenu ;;
+            2)
+                addSubscribeMenu
+                [[ "${menuNav}" == "main" ]] && return 0
+                menuShowAgain && continue
+                ;;
             0) return ;;
             *) echoContent red " ---> 请输入 0-2" ;;
         esac
@@ -5862,7 +5885,7 @@ manageAccount() {
         echoContent yellow "4.查看分享链接和二维码"
         echoContent yellow "0.返回主菜单"
         echoContent red "=============================================================="
-        read -r -p "请输入:" manageAccountStatus
+        read -r -p "请输入:" manageAccountStatus || exit 0
         case ${manageAccountStatus} in
             1) listAccounts ;;
             2) addUser ;;
@@ -5972,6 +5995,8 @@ addCorePort() {
     echoContent yellow "1.查看已添加端口"
     echoContent yellow "2.添加端口"
     echoContent yellow "3.删除端口"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     echoContent red "=============================================================="
     local selectNewPortType newPort defaultPort portIndex selected port
     read -r -p "请选择:" selectNewPortType
@@ -6011,6 +6036,7 @@ addCorePort() {
             echoContent green " ---> 端口 ${selected} 已删除"
             restartXray || return 1
             ;;
+        0 | 00) menuNavigate "${selectNewPortType}" ;;
         *)
             echoContent red " ---> 选择错误"
             ;;
@@ -6115,7 +6141,10 @@ selectRelayTargets() {
     echoContent skyBlue "\n请选择需要链式转发的精确目标"
     jq -r 'to_entries[] | "\(.key + 1).\(.value."label")"' <<<"${relayTargetChoices}"
 
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择[可多选，例:3,6]:" selection
+    menuNavigate "${selection}" && return 1
     selection=${selection//，/,}
     if [[ -z "${selection}" ]]; then
         echoContent red " ---> 至少选择一个目标"
@@ -6356,6 +6385,7 @@ commitRelayChange() {
     applyXrayConfigChange "${description}" relayChangeThenRebuild "$@" || return 1
     removeOrphanedRelayFiles
     refreshRelaySubscriptionCron
+    refreshRelayGuardCron
 }
 
 # Convert the legacy state into the "one upstream profile maps to multiple entry selectors" format.
@@ -6496,6 +6526,8 @@ removeOrphanedRelayFiles() {
         [[ -f "${file}" ]] || continue
         name=${file##*/}
         relayProfileFileIsSafe "${name}" || continue
+        # Owned by the exit-IP guard, see syncRelayBlockedOutbound.
+        [[ "${name}" == "${relayBlockedOutboundFile}" ]] && continue
         jq -e --arg file "${name}" 'any(.profiles[]?; .outboundFile == $file)' "${relayStateFile}" >/dev/null \
             || rm -f "${file}"
     done
@@ -6617,7 +6649,7 @@ buildRelayOutbound() {
     local protocolChoice=${forcedProtocol}
     local relayAddress relayPort relayUUID relaySNI relayFlow
     local relayPath relayHost relayPublicKey relayShortId relayMldsa65Verify relayAuth relayBbrProfile
-    local relayMethod relayPassword
+    local relayMethod relayPassword relayUser defaultPort=443 proxyProtocol proxyUsers
     relayBuiltBbrProfile=
 
     if [[ -z "${protocolChoice}" ]]; then
@@ -6627,9 +6659,13 @@ buildRelayOutbound() {
         echoContent yellow "3.VLESS + Reality + Vision"
         echoContent yellow "4.Hysteria2 + TLS + QUIC [推荐用于游戏 UDP]"
         echoContent yellow "5.Shadowsocks [原生支持 TCP/UDP]"
+        echoContent skyBlue "-------------------------通用代理-----------------------------"
+        echoContent yellow "6.SOCKS5 [无加密，支持 UDP]"
+        echoContent yellow "7.HTTP 代理 [无加密，仅 TCP]"
+        echoContent yellow "8.HTTPS 代理 [HTTP over TLS，仅 TCP]"
         read -r -p "请选择:" protocolChoice
     fi
-    if [[ ! "${protocolChoice}" =~ ^[1-5]$ ]]; then
+    if [[ ! "${protocolChoice}" =~ ^[1-8]$ ]]; then
         echoContent red " ---> 上游协议选择无效"
         return 1
     fi
@@ -6637,8 +6673,12 @@ buildRelayOutbound() {
     read -r -p "上游服务器地址（IP 或域名）:" relayAddress
     [[ -z "${relayAddress}" ]] && echoContent red " ---> 地址不能为空" && return 1
 
-    read -r -p "上游服务器端口[443]:" relayPort
-    relayPort=${relayPort:-443}
+    case ${protocolChoice} in
+        6) defaultPort=1080 ;;
+        7) defaultPort=8080 ;;
+    esac
+    read -r -p "上游服务器端口[${defaultPort}]:" relayPort
+    relayPort=${relayPort:-${defaultPort}}
     if ! isValidPort "${relayPort}"; then
         echoContent red " ---> 端口必须为 1-65535"
         return 1
@@ -6722,6 +6762,43 @@ buildRelayOutbound() {
             relayBuiltProtocol="shadowsocks"
             relayBuiltLabel="Shadowsocks (${relayMethod})"
             ;;
+        6 | 7 | 8)
+            # Plain proxy upstreams. Authentication is optional; HTTPS is the
+            # HTTP proxy protocol inside TLS.
+            read -r -p "用户名[无认证可留空]:" relayUser
+            proxyUsers='[]'
+            if [[ -n "${relayUser}" ]]; then
+                read -r -s -p "密码:" relayPassword
+                echo
+                proxyUsers=$(jq -nc --arg user "${relayUser}" --arg pass "${relayPassword}" '[{user:$user,pass:$pass}]')
+            fi
+            proxyProtocol=http
+            relaySNI=
+            case ${protocolChoice} in
+                6)
+                    proxyProtocol=socks
+                    relayBuiltProtocol="socks5"
+                    relayBuiltLabel="SOCKS5"
+                    ;;
+                7)
+                    relayBuiltProtocol="http"
+                    relayBuiltLabel="HTTP 代理"
+                    ;;
+                8)
+                    read -r -p "SNI[默认使用上游地址]:" relaySNI
+                    relaySNI=${relaySNI:-${relayAddress}}
+                    relayBuiltProtocol="https"
+                    relayBuiltLabel="HTTPS 代理"
+                    ;;
+            esac
+            jq -n --arg tag "${outboundTag}" --arg protocol "${proxyProtocol}" --arg address "${relayAddress}" \
+                --argjson port "${relayPort}" --argjson users "${proxyUsers}" --arg sni "${relaySNI}" '
+            {outbounds:[({tag:$tag,protocol:$protocol,settings:{servers:[({address:$address,port:$port} +
+                if ($users | length) > 0 then {users:$users} else {} end)]}} +
+                if $sni == "" then {} else
+                    {streamSettings:{network:"tcp",security:"tls",tlsSettings:{serverName:$sni,allowInsecure:false}}}
+                end)]}' >"${outputFile}"
+            ;;
     esac
 
     relayBuiltAddress=${relayAddress}
@@ -6739,7 +6816,9 @@ rebuildRelayRouting() {
     [[ -f "${routingFile}" ]] || echo '{"routing":{"rules":[]}}' >"${routingFile}" || return 1
     ensureRelayStateV2 || return 1
     local relayRules managedTags newConfig
-    relayRules=$(jq '
+    syncRelayBlockedOutbound || return 1
+    # A profile blocked by the exit-IP guard routes to the blackhole outbound.
+    relayRules=$(jq --arg blockedTag "${relayBlockedOutboundTag}" '
         [.profiles[]? as $profile |
             $profile.selectors[]? |
             {profile:$profile,selector:.}
@@ -6752,17 +6831,23 @@ rebuildRelayRouting() {
         .profile as $profile |
         .selector as $selector |
         ($selector.users // []) as $users |
-        [({type:"field",inboundTag:$selector.inboundTags,network:"tcp",outboundTag:$profile.outboundTag} +
+        (if $profile.guard.blocked == true then $blockedTag else $profile.outboundTag end) as $outboundTag |
+        [({type:"field",inboundTag:$selector.inboundTags,network:"tcp",outboundTag:$outboundTag} +
             if ($users | length) > 0 then {user:$users} else {} end)] +
         (if $profile.udp.mode == "shared" then
-            [({type:"field",inboundTag:$selector.inboundTags,network:"udp",outboundTag:$profile.outboundTag} +
+            [({type:"field",inboundTag:$selector.inboundTags,network:"udp",outboundTag:$outboundTag} +
+                if ($users | length) > 0 then {user:$users} else {} end)]
+         elif $profile.udp.mode == "block" then
+            [({type:"field",inboundTag:$selector.inboundTags,network:"udp",outboundTag:$blockedTag} +
                 if ($users | length) > 0 then {user:$users} else {} end)]
          else [] end)
     ] | add // []' "${relayStateFile}") || return 1
     managedTags=$(jq '[.profiles[]?.outboundTag]' "${relayStateFile}") || return 1
-    newConfig=$(jq --argjson rules "${relayRules}" --argjson managedTags "${managedTags}" '
+    newConfig=$(jq --argjson rules "${relayRules}" --argjson managedTags "${managedTags}" \
+        --arg blockedTag "${relayBlockedOutboundTag}" '
         .routing.rules = ($rules + [.routing.rules[] |
             select((.outboundTag as $tag | ($managedTags | index($tag)) == null) and
+                   (.outboundTag != $blockedTag) and
                    (.outboundTag != "relay_outbound") and
                    (.outboundTag != "relay_tcp_outbound") and
                    (.outboundTag != "relay_udp_outbound") and
@@ -6792,19 +6877,37 @@ setupRelayManual() {
         rm -rf "${tempDir}"
         return 1
     }
+    # An HTTP proxy only tunnels TCP (CONNECT), so UDP cannot share it: it
+    # either leaves directly from this server or is dropped.
+    if [[ "${relayBuiltProtocol}" =~ ^https?$ ]]; then
+        local blockUdpStatus
+        echoContent yellow " ---> ${relayBuiltLabel}只能转发 TCP，UDP 无法通过此上游"
+        read -r -p "是否阻断这些入口的 UDP？[y/N，N=UDP 从本机直连]:" blockUdpStatus
+        relaySelectedUdpMode=direct
+        [[ "${blockUdpStatus}" =~ ^[Yy]$ ]] && relaySelectedUdpMode=block
+    fi
     profile=$(jq -n --arg id "${profileId}" --arg name "${profileName}" --argjson selectors "${relaySelectedSelectors}" \
         --arg outboundTag "${outboundTag}" --arg outboundFile "${outboundFile}" --arg protocol "${relayBuiltProtocol}" \
         --arg labelText "${relayBuiltLabel}" --arg address "${relayBuiltAddress}" --arg port "${relayBuiltPort}" \
         --arg bbrProfile "${relayBuiltBbrProfile}" --arg udpMode "${relaySelectedUdpMode}" '
         {id:$id,name:$name,source:"manual",selectors:$selectors,outboundTag:$outboundTag,outboundFile:$outboundFile,
          tcp:{mode:"relay",protocol:$protocol,"label":$labelText,address:$address,port:$port,bbrProfile:$bbrProfile},
-         udp:(if $udpMode == "shared" then {mode:"shared",protocol:$protocol,"label":$labelText,address:$address,port:$port,bbrProfile:$bbrProfile} else {mode:"direct",protocol:"","label":"直连",address:"",port:"",bbrProfile:""} end)}')
+         udp:(if $udpMode == "shared" then {mode:"shared",protocol:$protocol,"label":$labelText,address:$address,port:$port,bbrProfile:$bbrProfile}
+              elif $udpMode == "block" then {mode:"block",protocol:"","label":"阻断",address:"",port:"",bbrProfile:""}
+              else {mode:"direct",protocol:"","label":"直连",address:"",port:"",bbrProfile:""} end)}')
     activateRelayProfile "${profile}" "${generatedOutbound}" || {
         rm -rf "${tempDir}"
         return 1
     }
     rm -rf "${tempDir}"
     echoContent green " ---> 中转规则 ${profileName} 已启用"
+    if [[ "${relayBuiltProtocol}" =~ ^(socks5|https?)$ ]]; then
+        local guardStatus
+        read -r -p "是否启用出口IP守护（定时检查出口IP，变化或掉线时阻断该上游）？[y/N]:" guardStatus
+        if [[ "${guardStatus}" =~ ^[Yy]$ ]]; then
+            configureRelayGuard "${profileId}" || echoContent yellow " ---> 可稍后在中转管理的「出口IP守护」中重新设置"
+        fi
+    fi
 }
 
 selectRelayDestination() {
@@ -6821,7 +6924,10 @@ selectRelayDestination() {
     ' "${relayStateFile}"
     newOption=$((count + 1))
     echoContent yellow "${newOption}.新建上游"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择:" selection
+    menuNavigate "${selection}" && return 1
     if [[ ! "${selection}" =~ ^[0-9]+$ ]] || ((selection < 1 || selection > newOption)); then
         echoContent red " ---> 上游选项无效"
         return 1
@@ -6855,8 +6961,11 @@ setupRelay() {
     echoContent skyBlue "\n请选择上游配置来源"
     echoContent yellow "1.sing-box JSON 订阅中的 Shadowsocks / VLESS Reality 节点"
     echoContent yellow "2.手动输入上游节点"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     local relaySource profileName profileId
     read -r -p "请选择:" relaySource
+    menuNavigate "${relaySource}" && return
     [[ ! "${relaySource}" =~ ^[12]$ ]] && echoContent red " ---> 请输入 1-2" && return
     read -r -p "请输入规则名称[例:上游线路A/备用线路]:" profileName
     profileName=${profileName:-中转规则}
@@ -6885,8 +6994,12 @@ showRelayConfig() {
              else "全部 UUID" end)
         ) | join("\n")) +
         "\n   TCP : \(.value.tcp."label") -> \(.value.tcp.address):\(.value.tcp.port)\n" +
-        "   UDP : \(if .value.udp.mode == "shared" then (.value.udp."label" + " -> " + .value.udp.address + ":" + .value.udp.port) else "直连" end)\n" +
-        "   来源: \(if .value.source == "subscription" then "订阅自动更新" else "手动" end)"
+        "   UDP : \(if .value.udp.mode == "shared" then (.value.udp."label" + " -> " + .value.udp.address + ":" + .value.udp.port) elif .value.udp.mode == "block" then "阻断" else "直连" end)\n" +
+        "   来源: \(if .value.source == "subscription" then "订阅自动更新" else "手动" end)" +
+        (if .value.guard.enabled == true then
+            "\n   出口IP守护: 预期 \(.value.guard.expectedIp) / 每 \(.value.guard.intervalHours) 小时 / " +
+            (if .value.guard.blocked == true then "已阻断（\(.value.guard.reason)）" else "正常" end)
+         else "" end)
     ' "${relayStateFile}"
 }
 
@@ -7013,7 +7126,10 @@ removeRelaySelector() {
             ([.value.users[] | displayUser] | join(", "))
          else "全部 UUID" end)
     ' <<<"${bindings}"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择要删除的入口规则:" selection
+    menuNavigate "${selection}" && return
     if [[ ! "${selection}" =~ ^[0-9]+$ ]] || ((selection < 1 || selection > count)); then
         echoContent red " ---> 入口规则选项无效"
         return
@@ -7034,7 +7150,10 @@ removeRelayProfile() {
     count=$(jq '.profiles | length' "${relayStateFile}")
     ((count == 0)) && echoContent yellow " ---> 当前没有中转上游" && return
     jq -r '.profiles | to_entries[] | "\(.key + 1).\(.value.name) [入口规则: \(.value.selectors | length) 条]"' "${relayStateFile}"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择要删除的上游[其全部入口规则也会删除]:" selection
+    menuNavigate "${selection}" && return
     if [[ ! "${selection}" =~ ^[0-9]+$ ]] || ((selection < 1 || selection > count)); then
         echoContent red " ---> 上游选项无效"
         return
@@ -7097,9 +7216,10 @@ manageRelay() {
         echoContent yellow "4.删除一条入口规则"
         echoContent yellow "5.删除一个上游"
         echoContent yellow "6.停用全部中转"
+        echoContent yellow "7.出口IP守护[SOCKS5 / HTTP / HTTPS 上游]"
         echoContent yellow "0.返回主菜单"
         echoContent red "=============================================================="
-        read -r -p "请选择:" relayType
+        read -r -p "请选择:" relayType || exit 0
         case ${relayType} in
             1) withRelayLock setupRelay ;;
             2) showRelayConfig ;;
@@ -7107,11 +7227,330 @@ manageRelay() {
             4) withRelayLock removeRelaySelector ;;
             5) withRelayLock removeRelayProfile ;;
             6) withRelayLock removeRelay ;;
+            7) manageRelayGuard ;;
             0) return ;;
-            *) echoContent red " ---> 请输入 0-6" ;;
+            *) echoContent red " ---> 请输入 0-7" ;;
         esac
+        # A step inside an action asked to go back: "上一级" is this menu.
+        [[ "${menuNav}" == "main" ]] && return 0
+        menuShowAgain && continue
         read -r -p "按回车键继续..."
     done
+}
+# ==================== Relay exit-IP guard ====================
+#
+# A SOCKS5/HTTP/HTTPS upstream may sit on a dynamic address: the proxy keeps
+# answering, but traffic leaves from another IP. A guarded profile records the
+# exit IP it is expected to have. A scheduled job asks an IP echo service
+# through the proxy and, when the answer differs or the proxy is unreachable,
+# marks the profile blocked: rebuildRelayRouting then points its rules at a
+# blackhole outbound, so clients get a connection error instead of leaving
+# from the wrong address (or directly). The block is lifted by the first
+# check that sees the expected IP again.
+#
+# Profile state: guard = {enabled, expectedIp, intervalHours, blocked, reason,
+# lastIp, lastChecked}.
+
+relayBlockedOutboundTag=relay_blocked
+relayBlockedOutboundFile=relay_blocked_tail_outbound.json
+# IPv4-only echo services, tried in order until one answers.
+relayGuardServices=(https://api.ipify.org https://ipv4.icanhazip.com https://v4.ident.me)
+relayGuardRetryDelay=15
+
+isIPv4Address() {
+    local IFS=. octet
+    [[ $1 =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+    for octet in $1; do
+        ((10#${octet} <= 255)) || return 1
+    done
+}
+
+relayProfileSupportsGuard() {
+    jq -e '.tcp.protocol == "socks5" or .tcp.protocol == "http" or .tcp.protocol == "https"' <<<"$1" >/dev/null 2>&1
+}
+
+# Print the curl config that sends a request through the proxy described by
+# a relay outbound file. Credentials stay out of the process list this way.
+buildRelayProbeCurlConfig() {
+    local outboundFile=$1
+    jq -r '
+        def quoted: "\"" + (gsub("\\\\"; "\\\\") | gsub("\""; "\\\"")) + "\"";
+        def hostPort($host; $port): (if ($host | contains(":")) then "[" + $host + "]" else $host end) + ":" + ($port | tostring);
+        .outbounds[0] as $outbound |
+        $outbound.settings.servers[0] as $server |
+        ($outbound.streamSettings.tlsSettings.serverName // "") as $sni |
+        ($server.address | test("^[0-9.]+$|:")) as $addressIsIp |
+        (if $outbound.protocol == "socks" then
+            ["socks5-hostname = " + (hostPort($server.address; $server.port) | quoted)]
+         elif $sni == "" then
+            ["proxy = " + ("http://" + hostPort($server.address; $server.port) | quoted)]
+         elif $sni != $server.address and $addressIsIp then
+            # The certificate is issued for the SNI, the proxy lives at the IP.
+            ["proxy = " + ("https://" + hostPort($sni; $server.port) | quoted),
+             "resolve = " + ($sni + ":" + ($server.port | tostring) + ":" + $server.address | quoted)]
+         else
+            ["proxy = " + ("https://" + hostPort($server.address; $server.port) | quoted)]
+         end) +
+        (if (($server.users // []) | length) > 0 then
+            ["proxy-user = " + ($server.users[0].user + ":" + $server.users[0].pass | quoted)]
+         else [] end) | .[]
+    ' "${outboundFile}"
+}
+
+# Print the IPv4 address traffic leaves from when it goes through the given
+# relay outbound file. Fails when no echo service could be reached.
+probeRelayExitIp() {
+    local outboundFile=$1 curlConfig service answer
+    command -v curl >/dev/null 2>&1 || return 1
+    curlConfig=$(buildRelayProbeCurlConfig "${outboundFile}") || return 1
+    [[ -n "${curlConfig}" ]] || return 1
+    for service in "${relayGuardServices[@]}"; do
+        answer=$(curl --config - --silent --fail --connect-timeout 10 --max-time 20 "${service}" <<<"${curlConfig}" 2>/dev/null) || continue
+        answer=${answer//[[:space:]]/}
+        if isIPv4Address "${answer}"; then
+            echo "${answer}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Same, with one retry so a short network hiccup does not block an upstream
+# until the next scheduled check.
+probeRelayExitIpWithRetry() {
+    probeRelayExitIp "$1" && return 0
+    sleep "${relayGuardRetryDelay}"
+    probeRelayExitIp "$1"
+}
+
+setRelayGuardCronEntry() {
+    local entry=${1:-} backupFile=/opt/xray-agent/backup_crontab.cron
+    crontab -l >"${backupFile}" 2>/dev/null || true
+    {
+        sed '/xray-agent-check-relay/d' "${backupFile}"
+        [[ -n "${entry}" ]] && echo "${entry}"
+    } >"${backupFile}.new"
+    mv "${backupFile}.new" "${backupFile}"
+    crontab "${backupFile}"
+}
+
+installCronRelayGuard() {
+    local hours=$1
+    touch /opt/xray-agent/crontab_relay.log
+    chmod 600 /opt/xray-agent/crontab_relay.log
+    setRelayGuardCronEntry "41 */${hours} * * * /bin/bash /opt/xray-agent/install.sh CheckRelay >> /opt/xray-agent/crontab_relay.log 2>&1 # xray-agent-check-relay"
+}
+
+removeCronRelayGuard() {
+    setRelayGuardCronEntry
+}
+
+# One job serves every guarded profile: it runs at the shortest interval in
+# use and each profile is only probed when its own interval has passed.
+refreshRelayGuardCron() {
+    ensureRelayStateV2 || return 1
+    local hours
+    hours=$(jq -r '[.profiles[]? | select(.guard.enabled == true) | .guard.intervalHours] | min // empty' "${relayStateFile}")
+    if [[ -n "${hours}" ]]; then
+        installCronRelayGuard "${hours}"
+    else
+        removeCronRelayGuard
+    fi
+}
+
+# Create or remove the blackhole outbound used by profiles the guard blocked
+# and by TCP-only upstreams whose UDP is dropped (udp.mode "block").
+syncRelayBlockedOutbound() {
+    if jq -e 'any(.profiles[]?; .guard.blocked == true or .udp.mode == "block")' "${relayStateFile}" >/dev/null 2>&1; then
+        jq -n --arg tag "${relayBlockedOutboundTag}" '{outbounds:[{tag:$tag,protocol:"blackhole"}]}' \
+            >"${configPath}${relayBlockedOutboundFile}" || return 1
+        chmod 600 "${configPath}${relayBlockedOutboundFile}"
+    else
+        rm -f "${configPath}${relayBlockedOutboundFile}"
+    fi
+}
+
+# Probe every guarded profile that is due and block or release it. With
+# "force" every guarded profile is probed regardless of its interval.
+# Call through checkRelayExitIps, which takes the relay lock.
+evaluateRelayGuards() {
+    local force=${1:-} state profileId profile name expectedIp interval lastChecked wasBlocked
+    local now currentIp blocked reason routingChanged=false checked=0
+    ensureRelayStateV2 || return 1
+    state=$(jq -c . "${relayStateFile}") || return 1
+    now=$(date +%s)
+    while read -r profileId; do
+        profile=$(jq -c --arg id "${profileId}" 'first(.profiles[] | select(.id == $id))' <<<"${state}")
+        name=$(jq -r '.name' <<<"${profile}")
+        expectedIp=$(jq -r '.guard.expectedIp' <<<"${profile}")
+        interval=$(jq -r '.guard.intervalHours // 6' <<<"${profile}")
+        lastChecked=$(jq -r '.guard.lastChecked // 0' <<<"${profile}")
+        wasBlocked=$(jq -r '.guard.blocked // false' <<<"${profile}")
+        # Ten minutes of slack: cron never fires at exactly the same second.
+        if [[ "${force}" != "force" ]] && ((now - lastChecked < interval * 3600 - 600)); then
+            continue
+        fi
+        checked=$((checked + 1))
+        if currentIp=$(probeRelayExitIpWithRetry "${configPath}$(jq -r '.outboundFile' <<<"${profile}")"); then
+            if [[ "${currentIp}" == "${expectedIp}" ]]; then
+                blocked=false
+                reason=
+                echoContent green " ---> [${name}] 出口IP正常: ${currentIp}"
+            else
+                blocked=true
+                reason="出口IP已变为 ${currentIp}"
+                echoContent red " ---> [${name}] 出口IP已从 ${expectedIp} 变为 ${currentIp}，阻断该上游"
+            fi
+        else
+            currentIp=
+            blocked=true
+            reason="上游无法连接"
+            echoContent red " ---> [${name}] 无法通过上游探测出口IP，阻断该上游"
+        fi
+        if [[ "${wasBlocked}" == "true" && "${blocked}" == "false" ]]; then
+            echoContent green " ---> [${name}] 出口IP已恢复，解除阻断"
+        fi
+        [[ "${wasBlocked}" != "${blocked}" ]] && routingChanged=true
+        state=$(jq -c --arg id "${profileId}" --argjson blocked "${blocked}" --arg reason "${reason}" \
+            --arg lastIp "${currentIp}" --argjson now "${now}" '
+            .profiles |= map(if .id == $id then
+                .guard += {blocked:$blocked,reason:$reason,lastIp:$lastIp,lastChecked:$now}
+            else . end)' <<<"${state}") || return 1
+    done < <(jq -r '.profiles[]? | select(.guard.enabled == true) | .id' <<<"${state}")
+
+    ((checked > 0)) || return 0
+    if [[ "${routingChanged}" == "true" ]]; then
+        commitRelayChange "更新出口IP守护" writeRelayState "${state}" || return 1
+        restartXray
+    else
+        writeRelayState "${state}"
+    fi
+}
+
+checkRelayExitIps() {
+    withRelayLock evaluateRelayGuards "$@"
+}
+
+# List the profiles a guard can be set on and let the user pick one; the id
+# is returned in relayGuardSelectedId.
+selectRelayGuardProfile() {
+    local candidates count selection
+    relayGuardSelectedId=
+    candidates=$(jq -c '[.profiles[]? | select(.tcp.protocol == "socks5" or .tcp.protocol == "http" or .tcp.protocol == "https")]' "${relayStateFile}") || return 1
+    count=$(jq 'length' <<<"${candidates}")
+    if ((count == 0)); then
+        echoContent yellow " ---> 没有 SOCKS5 / HTTP / HTTPS 上游，出口IP守护仅支持这三种"
+        return 1
+    fi
+    jq -r 'to_entries[] | "\(.key + 1).\(.value.name) [\(.value.tcp."label") \(.value.tcp.address):\(.value.tcp.port)] " +
+        (if .value.guard.enabled == true then
+            "守护: 预期 \(.value.guard.expectedIp) / 每 \(.value.guard.intervalHours) 小时 / " +
+            (if .value.guard.blocked == true then "已阻断（\(.value.guard.reason)）" else "正常" end)
+         else "守护: 未启用" end)' <<<"${candidates}"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
+    read -r -p "请选择上游:" selection
+    menuNavigate "${selection}" && return 1
+    if [[ ! "${selection}" =~ ^[0-9]+$ ]] || ((selection < 1 || selection > count)); then
+        echoContent red " ---> 上游选项无效"
+        return 1
+    fi
+    relayGuardSelectedId=$(jq -r --argjson index "$((selection - 1))" '.[$index].id' <<<"${candidates}")
+}
+
+# Enable the guard on a profile, or change its expected IP and interval.
+configureRelayGuard() {
+    local profileId=$1 profile detectedIp expectedIp intervalChoice interval wasBlocked blocked=false reason= newState
+    ensureRelayStateV2 || return 1
+    profile=$(jq -c --arg id "${profileId}" 'first(.profiles[] | select(.id == $id))' "${relayStateFile}") || return 1
+    if ! relayProfileSupportsGuard "${profile}"; then
+        echoContent red " ---> 出口IP守护仅支持 SOCKS5 / HTTP / HTTPS 上游"
+        return 1
+    fi
+    echoContent yellow " ---> 正在通过上游探测当前出口IP..."
+    if ! detectedIp=$(probeRelayExitIp "${configPath}$(jq -r '.outboundFile' <<<"${profile}")"); then
+        echoContent red " ---> 无法通过该上游探测出口IP，未启用守护（请确认上游可用且本机已安装 curl）"
+        return 1
+    fi
+    echoContent green " ---> 当前出口IP: ${detectedIp}"
+    read -r -p "预期出口IP[回车使用 ${detectedIp}]:" expectedIp
+    expectedIp=${expectedIp:-${detectedIp}}
+    if ! isIPv4Address "${expectedIp}"; then
+        echoContent red " ---> 请输入有效的 IPv4 地址"
+        return 1
+    fi
+    echoContent yellow "1.每 6 小时检查一次"
+    echoContent yellow "2.每 12 小时检查一次"
+    read -r -p "请选择[默认:1]:" intervalChoice
+    case ${intervalChoice:-1} in
+        1) interval=6 ;;
+        2) interval=12 ;;
+        *)
+            echoContent red " ---> 请输入 1-2"
+            return 1
+            ;;
+    esac
+    if [[ "${expectedIp}" != "${detectedIp}" ]]; then
+        blocked=true
+        reason="出口IP已变为 ${detectedIp}"
+    fi
+    wasBlocked=$(jq -r '.guard.blocked // false' <<<"${profile}")
+    newState=$(jq -c --arg id "${profileId}" --arg expectedIp "${expectedIp}" --argjson interval "${interval}" \
+        --argjson blocked "${blocked}" --arg reason "${reason}" --arg lastIp "${detectedIp}" --argjson now "$(date +%s)" '
+        .profiles |= map(if .id == $id then
+            .guard = {enabled:true,expectedIp:$expectedIp,intervalHours:$interval,blocked:$blocked,reason:$reason,
+                      lastIp:$lastIp,lastChecked:$now}
+        else . end)' "${relayStateFile}") || return 1
+    commitRelayChange "设置出口IP守护" writeRelayState "${newState}" || return 1
+    if [[ "${wasBlocked}" != "${blocked}" ]]; then
+        restartXray || return 1
+    fi
+    echoContent green " ---> 出口IP守护已启用: 预期 ${expectedIp}，每 ${interval} 小时检查一次"
+    if [[ "${blocked}" == "true" ]]; then
+        echoContent yellow " ---> 当前出口IP与预期不符，该上游已阻断，待出口IP恢复后自动解除"
+    fi
+}
+
+disableRelayGuard() {
+    local profileId=$1 wasBlocked newState
+    ensureRelayStateV2 || return 1
+    if ! jq -e --arg id "${profileId}" 'any(.profiles[]; .id == $id and .guard.enabled == true)' "${relayStateFile}" >/dev/null; then
+        echoContent yellow " ---> 该上游未启用出口IP守护"
+        return 0
+    fi
+    wasBlocked=$(jq -r --arg id "${profileId}" 'first(.profiles[] | select(.id == $id)).guard.blocked // false' "${relayStateFile}")
+    newState=$(jq -c --arg id "${profileId}" '.profiles |= map(if .id == $id then del(.guard) else . end)' "${relayStateFile}") || return 1
+    commitRelayChange "关闭出口IP守护" writeRelayState "${newState}" || return 1
+    if [[ "${wasBlocked}" == "true" ]]; then
+        restartXray || return 1
+    fi
+    echoContent green " ---> 出口IP守护已关闭"
+}
+
+manageRelayGuard() {
+    local choice
+    echoContent skyBlue "\n--------------------- 出口IP守护 ---------------------"
+    echoContent yellow "# 定时通过上游查询出口IP；IP 变化或上游掉线时阻断该上游的全部入口，"
+    echoContent yellow "# 客户端直接连接失败，出口IP恢复后自动解除。仅支持 SOCKS5 / HTTP / HTTPS 上游"
+    echoContent yellow "1.启用/修改守护"
+    echoContent yellow "2.关闭守护"
+    echoContent yellow "3.立即检查全部守护"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
+    read -r -p "请选择:" choice
+    case ${choice} in
+        1) selectRelayGuardProfile && withRelayLock configureRelayGuard "${relayGuardSelectedId}" ;;
+        2) selectRelayGuardProfile && withRelayLock disableRelayGuard "${relayGuardSelectedId}" ;;
+        3)
+            if jq -e 'any(.profiles[]?; .guard.enabled == true)' "${relayStateFile}" >/dev/null 2>&1; then
+                checkRelayExitIps force
+            else
+                echoContent yellow " ---> 没有启用守护的上游"
+            fi
+            ;;
+        0 | 00) menuNavigate "${choice}" ;;
+        *) echoContent red " ---> 请输入 0-3 或 00" ;;
+    esac
 }
 # Check IPv6 and IPv4
 checkIPv6() {
@@ -7138,8 +7577,11 @@ ipv6Routing() {
     echoContent yellow "2.添加域名"
     echoContent yellow "3.设置IPv6全局"
     echoContent yellow "4.卸载IPv6分流"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     echoContent red "=============================================================="
     read -r -p "请选择:" ipv6Status
+    menuNavigate "${ipv6Status}" && return 0
     if [[ "${ipv6Status}" == "1" ]]; then
         showIPv6Routing
         exit 0
@@ -7394,8 +7836,11 @@ warpRoutingReg() {
     echoContent yellow "2.添加域名"
     echoContent yellow "3.设置WARP全局"
     echoContent yellow "4.卸载WARP分流"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     echoContent red "=============================================================="
     read -r -p "请选择:" warpStatus
+    menuNavigate "${warpStatus}" && return 0
     installWarpReg
     readConfigWarpReg
     local address=
@@ -7484,6 +7929,7 @@ routingToolsMenu() {
     echoContent yellow "4.Socks5分流【替换任意门分流】"
     echoContent yellow "5.DNS分流"
     echoContent yellow "6.SNI反向代理分流"
+    echoContent yellow "0.返回主菜单"
 
     read -r -p "请选择:" selectType
 
@@ -7506,8 +7952,17 @@ routingToolsMenu() {
         6)
             sniRouting 1
             ;;
+        0)
+            menuNav=main
+            ;;
     esac
-
+    local status=$?
+    # "返回上一级" from one of the tools: show this menu again.
+    if menuShowAgain; then
+        routingToolsMenu "$@"
+        return
+    fi
+    return "${status}"
 }
 # SNI reverse proxy split routing
 sniRouting() {
@@ -7523,6 +7978,8 @@ sniRouting() {
 
     echoContent yellow "1.添加"
     echoContent yellow "2.卸载"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择:" selectType
 
     case ${selectType} in
@@ -7531,6 +7988,9 @@ sniRouting() {
             ;;
         2)
             removeUnlockSNI
+            ;;
+        0 | 00)
+            menuNavigate "${selectType}"
             ;;
     esac
 }
@@ -8476,86 +8936,160 @@ cronFunction() {
     elif [[ "${cronName}" == "UpdateRelay" ]]; then
         updateRelaySubscription
         exit $?
+    elif [[ "${cronName}" == "CheckRelay" ]]; then
+        echo "出口IP守护检查: $(date "+%F %H:%M:%S")"
+        checkRelayExitIps
+        exit $?
     fi
 }
 # Main menu
+# Menu navigation. Menus directly under the main menu offer "0.返回主菜单";
+# deeper ones offer "0.返回上一级" and "00.返回主菜单". A menu reports the choice
+# in menuNav and returns:
+#   up   - show the calling menu again
+#   main - unwind to the main menu
+# Empty means an action ran: the script ends with its status, as before.
+menuNavigate() {
+    case "$1" in
+        0) menuNav=up ;;
+        00) menuNav=main ;;
+        *) return 1 ;;
+    esac
+}
+
+# For a looping menu, right after calling a submenu: true when the submenu
+# asked for this menu to be shown again.
+menuShowAgain() {
+    [[ "${menuNav}" == "up" ]] || return 1
+    menuNav=
+}
+
 menu() {
     cd "$HOME" || exit
-    echoContent red "\n=============================================================="
-    echoContent green "当前版本：v2026.11.17.1794902380"
-    echoContent green "描述：Xray 一键安装管理脚本\c"
-    showInstallStatus
-    echoContent skyBlue "快捷命令：xraya"
-    echoContent skyBlue "-------------------------安装---------------------------------"
-    if [[ -n "${coreInstallType}" ]]; then
-        echoContent yellow "1.重新安装推荐组合"
-    else
-        echoContent yellow "1.安装推荐组合[Vision + XHTTP + Reality + Hysteria2]"
-    fi
-    echoContent yellow "2.自选协议安装"
-    echoContent skyBlue "-------------------------管理---------------------------------"
-    echoContent yellow "3.账号管理"
-    echoContent yellow "4.订阅管理"
-    echoContent yellow "5.中转管理（链式代理）"
-    echoContent yellow "6.协议设置[Reality / Hysteria2 / 额外端口]"
-    echoContent yellow "7.分流工具"
-    echoContent yellow "8.伪装站与证书"
-    echoContent skyBlue "-------------------------维护---------------------------------"
-    echoContent yellow "9.Xray版本管理"
-    echoContent yellow "10.更新脚本"
-    echoContent yellow "11.卸载脚本"
-    echoContent yellow "0.退出"
-    echoContent red "=============================================================="
-    mkdirTools
-    aliasInstall
-    read -r -p "请选择:" selectInstallType
-    case ${selectInstallType} in
-        1) installRecommended ;;
-        2) customXrayInstall ;;
-        3) manageAccount 1 ;;
-        4) manageSubscriptions ;;
-        5) manageRelay 1 ;;
-        6) protocolSettingsMenu ;;
-        7) routingToolsMenu 1 ;;
-        8) siteAndCertificateMenu ;;
-        9) coreVersionManageMenu 1 ;;
-        10) updateXrayAgent 1 ;;
-        11) unInstall 1 ;;
-        0) exit 0 ;;
-        *) echoContent red " ---> 请输入 0-11" ;;
-    esac
+    local menuStatus
+    while true; do
+        menuNav=
+        echoContent red "\n=============================================================="
+        echoContent green "当前版本：v2026.12.10.1796877782"
+        echoContent green "描述：Xray 一键安装管理脚本\c"
+        showInstallStatus
+        echoContent skyBlue "快捷命令：xraya"
+        echoContent skyBlue "-------------------------安装---------------------------------"
+        if [[ -n "${coreInstallType}" ]]; then
+            echoContent yellow "1.重新安装推荐组合"
+        else
+            echoContent yellow "1.安装推荐组合[Vision + XHTTP + Reality + Hysteria2]"
+        fi
+        echoContent yellow "2.自选协议安装"
+        echoContent skyBlue "-------------------------管理---------------------------------"
+        echoContent yellow "3.账号管理"
+        echoContent yellow "4.订阅管理"
+        echoContent yellow "5.中转管理（链式代理）"
+        echoContent yellow "6.协议设置[Reality / Hysteria2 / 额外端口]"
+        echoContent yellow "7.分流工具"
+        echoContent yellow "8.伪装站与证书"
+        echoContent skyBlue "-------------------------维护---------------------------------"
+        echoContent yellow "9.Xray版本管理"
+        echoContent yellow "10.更新脚本"
+        echoContent yellow "11.卸载脚本"
+        echoContent yellow "0.退出"
+        echoContent red "=============================================================="
+        mkdirTools
+        aliasInstall
+        # End of input must end the script, not spin the loop.
+        read -r -p "请选择:" selectInstallType || exit 0
+        case ${selectInstallType} in
+            1) installRecommended ;;
+            2) customXrayInstall ;;
+            3)
+                manageAccount 1
+                menuNav=main
+                ;;
+            4)
+                manageSubscriptions
+                menuNav=main
+                ;;
+            5)
+                manageRelay 1
+                menuNav=main
+                ;;
+            6) protocolSettingsMenu ;;
+            7) routingToolsMenu 1 ;;
+            8) siteAndCertificateMenu ;;
+            9) coreVersionManageMenu 1 ;;
+            10) updateXrayAgent 1 ;;
+            11) unInstall 1 ;;
+            0) exit 0 ;;
+            *)
+                echoContent red " ---> 请输入 0-11"
+                menuNav=main
+                ;;
+        esac
+        menuStatus=$?
+        [[ -n "${menuNav}" ]] || return "${menuStatus}"
+    done
 }
 
 protocolSettingsMenu() {
-    echoContent skyBlue "\n-------------------------协议设置-----------------------------"
-    echoContent yellow "1.Reality管理[更换目标网站/密钥]"
-    echoContent yellow "2.Hysteria2管理[拥塞控制]"
-    echoContent yellow "3.额外端口[多端口转发到主端口]"
-    echoContent yellow "0.返回"
-    local selection
-    read -r -p "请选择:" selection
-    case ${selection} in
-        1) manageReality 1 ;;
-        2) manageHysteria2 ;;
-        3) addCorePort 1 ;;
-        0) menu ;;
-        *) echoContent red " ---> 请输入 0-3" ;;
-    esac
+    local selection status
+    while true; do
+        echoContent skyBlue "\n-------------------------协议设置-----------------------------"
+        echoContent yellow "1.Reality管理[更换目标网站/密钥]"
+        echoContent yellow "2.Hysteria2管理[拥塞控制]"
+        echoContent yellow "3.额外端口[多端口转发到主端口]"
+        echoContent yellow "0.返回主菜单"
+        read -r -p "请选择:" selection || exit 0
+        case ${selection} in
+            1)
+                manageReality 1
+                return
+                ;;
+            2)
+                manageHysteria2
+                # Nothing to manage (not installed): stay in this menu.
+                [[ -n "${menuNav}" ]] || menuNav=up
+                ;;
+            3) addCorePort 1 ;;
+            0)
+                menuNav=main
+                return 0
+                ;;
+            *)
+                echoContent red " ---> 请输入 0-3"
+                continue
+                ;;
+        esac
+        status=$?
+        menuShowAgain || return "${status}"
+    done
 }
 
 siteAndCertificateMenu() {
-    echoContent skyBlue "\n-------------------------伪装站与证书-------------------------"
-    echoContent yellow "1.更换伪装站"
-    echoContent yellow "2.检查/续签证书"
-    echoContent yellow "0.返回"
-    local selection
-    read -r -p "请选择:" selection
-    case ${selection} in
-        1) updateNginxBlog 1 ;;
-        2) renewalTLS 1 ;;
-        0) menu ;;
-        *) echoContent red " ---> 请输入 0-2" ;;
-    esac
+    local selection status
+    while true; do
+        echoContent skyBlue "\n-------------------------伪装站与证书-------------------------"
+        echoContent yellow "1.更换伪装站"
+        echoContent yellow "2.检查/续签证书"
+        echoContent yellow "0.返回主菜单"
+        read -r -p "请选择:" selection || exit 0
+        case ${selection} in
+            1) updateNginxBlog 1 ;;
+            2)
+                renewalTLS 1
+                return
+                ;;
+            0)
+                menuNav=main
+                return 0
+                ;;
+            *)
+                echoContent red " ---> 请输入 0-2"
+                continue
+                ;;
+        esac
+        status=$?
+        menuShowAgain || return "${status}"
+    done
 }
 # ===== Entry Point =====
 # Runs after every module is loaded, so initialization can use any function.
