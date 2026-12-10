@@ -35,6 +35,8 @@ echoContent() { :; }
 restartXray() { :; }
 installCronRelaySubscription() { :; }
 removeCronRelaySubscription() { :; }
+installCronRelayGuard() { :; }
+removeCronRelayGuard() { :; }
 
 fail() {
     echo "FAIL: $*" >&2

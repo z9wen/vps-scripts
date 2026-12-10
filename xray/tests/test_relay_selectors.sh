@@ -165,4 +165,27 @@ jq -e '
     (.profiles[0].selectors | any(.inboundTags == ["VLESSTCP"] and .users == []))
 ' "${relayStateFile}" >/dev/null
 
+# --- plain proxy upstreams ----------------------------------------------------
+# Input order: address, port, username, [password], [SNI].
+proxyOutbound="${temporaryDirectory}/proxy_outbound.json"
+
+buildRelayOutbound relay_socks "${proxyOutbound}" true 6 <<<$'198.51.100.7\n\nalice\nsecret'
+[[ "${relayBuiltProtocol}" == socks5 && "${relayBuiltPort}" == 1080 ]]
+jq -e '.outbounds[0] | .tag == "relay_socks" and .protocol == "socks" and (has("streamSettings") | not) and
+    .settings.servers == [{address:"198.51.100.7",port:1080,users:[{user:"alice",pass:"secret"}]}]
+' "${proxyOutbound}" >/dev/null
+
+buildRelayOutbound relay_http "${proxyOutbound}" false 7 <<<$'proxy.example\n3128\n'
+[[ "${relayBuiltProtocol}" == http ]]
+jq -e '.outbounds[0] | .protocol == "http" and (has("streamSettings") | not) and
+    .settings.servers == [{address:"proxy.example",port:3128}]
+' "${proxyOutbound}" >/dev/null
+
+buildRelayOutbound relay_https "${proxyOutbound}" false 8 <<<$'proxy.example\n\nbob\npw\n'
+[[ "${relayBuiltProtocol}" == https && "${relayBuiltPort}" == 443 ]]
+jq -e '.outbounds[0] | .protocol == "http" and
+    .settings.servers[0].users == [{user:"bob",pass:"pw"}] and
+    .streamSettings.security == "tls" and .streamSettings.tlsSettings.serverName == "proxy.example"
+' "${proxyOutbound}" >/dev/null
+
 echo "relay selector tests passed"

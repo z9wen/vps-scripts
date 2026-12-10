@@ -182,6 +182,7 @@ constants, so the order matters little beyond `core/common.sh` coming first.
 | `features/accounts.sh` | Adding, listing and removing accounts |
 | `features/extra_ports.sh` | Extra ports forwarded to the main TLS port |
 | `features/relay.sh` | Chained-proxy outbound, sing-box JSON subscription updates and routing management |
+| `features/relay_guard.sh` | Exit-IP guard for SOCKS5/HTTP/HTTPS relay upstreams: scheduled check, blackhole on mismatch |
 | `features/routing.sh` | IPv6, WARP, WireGuard and SNI routing |
 | `app/install_checks.sh` | Domain, DNS and port checks before an install |
 | `app/install.sh` | Packages, install menu and the install workflow |
@@ -253,6 +254,15 @@ as both a whole-inbound target and individual UUID/auth targets. Multiple exact
 targets can be selected together, for example one Vision UUID plus one
 Hysteria2 auth, while unselected accounts keep the fallback route. Xray matches
 their configured email values.
+Manual upstreams can be VLESS (Vision, WebSocket, Reality), Hysteria2,
+Shadowsocks, or a plain SOCKS5, HTTP or HTTPS proxy. HTTP and HTTPS proxies
+carry TCP only, so their UDP either goes out directly or, if chosen when the
+upstream is added, is dropped.
+These three can also get an exit-IP guard (`features/relay_guard.sh`): a cron
+job asks an IP echo service through the proxy every 6 or 12 hours and, when
+the exit IP differs from the expected one or the proxy is unreachable, routes
+the upstream's selectors to a blackhole until the expected IP is back. The job
+is removed together with the last guarded upstream.
 Subscription profiles share a daily refresh job;
 changed credentials are validated before Xray is restarted, while failed
 refreshes keep the last working outbound. Existing relay state is migrated

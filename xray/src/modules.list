@@ -23,6 +23,7 @@ features/clash_meta.sh
 features/accounts.sh
 features/extra_ports.sh
 features/relay.sh
+features/relay_guard.sh
 features/routing.sh
 app/install_checks.sh
 app/install.sh

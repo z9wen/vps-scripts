@@ -97,7 +97,10 @@ selectRelayTargets() {
     echoContent skyBlue "\n请选择需要链式转发的精确目标"
     jq -r 'to_entries[] | "\(.key + 1).\(.value."label")"' <<<"${relayTargetChoices}"
 
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择[可多选，例:3,6]:" selection
+    menuNavigate "${selection}" && return 1
     selection=${selection//，/,}
     if [[ -z "${selection}" ]]; then
         echoContent red " ---> 至少选择一个目标"
@@ -338,6 +341,7 @@ commitRelayChange() {
     applyXrayConfigChange "${description}" relayChangeThenRebuild "$@" || return 1
     removeOrphanedRelayFiles
     refreshRelaySubscriptionCron
+    refreshRelayGuardCron
 }
 
 # Convert the legacy state into the "one upstream profile maps to multiple entry selectors" format.
@@ -478,6 +482,8 @@ removeOrphanedRelayFiles() {
         [[ -f "${file}" ]] || continue
         name=${file##*/}
         relayProfileFileIsSafe "${name}" || continue
+        # Owned by the exit-IP guard, see syncRelayBlockedOutbound.
+        [[ "${name}" == "${relayBlockedOutboundFile}" ]] && continue
         jq -e --arg file "${name}" 'any(.profiles[]?; .outboundFile == $file)' "${relayStateFile}" >/dev/null \
             || rm -f "${file}"
     done
@@ -599,7 +605,7 @@ buildRelayOutbound() {
     local protocolChoice=${forcedProtocol}
     local relayAddress relayPort relayUUID relaySNI relayFlow
     local relayPath relayHost relayPublicKey relayShortId relayMldsa65Verify relayAuth relayBbrProfile
-    local relayMethod relayPassword
+    local relayMethod relayPassword relayUser defaultPort=443 proxyProtocol proxyUsers
     relayBuiltBbrProfile=
 
     if [[ -z "${protocolChoice}" ]]; then
@@ -609,9 +615,13 @@ buildRelayOutbound() {
         echoContent yellow "3.VLESS + Reality + Vision"
         echoContent yellow "4.Hysteria2 + TLS + QUIC [推荐用于游戏 UDP]"
         echoContent yellow "5.Shadowsocks [原生支持 TCP/UDP]"
+        echoContent skyBlue "-------------------------通用代理-----------------------------"
+        echoContent yellow "6.SOCKS5 [无加密，支持 UDP]"
+        echoContent yellow "7.HTTP 代理 [无加密，仅 TCP]"
+        echoContent yellow "8.HTTPS 代理 [HTTP over TLS，仅 TCP]"
         read -r -p "请选择:" protocolChoice
     fi
-    if [[ ! "${protocolChoice}" =~ ^[1-5]$ ]]; then
+    if [[ ! "${protocolChoice}" =~ ^[1-8]$ ]]; then
         echoContent red " ---> 上游协议选择无效"
         return 1
     fi
@@ -619,8 +629,12 @@ buildRelayOutbound() {
     read -r -p "上游服务器地址（IP 或域名）:" relayAddress
     [[ -z "${relayAddress}" ]] && echoContent red " ---> 地址不能为空" && return 1
 
-    read -r -p "上游服务器端口[443]:" relayPort
-    relayPort=${relayPort:-443}
+    case ${protocolChoice} in
+        6) defaultPort=1080 ;;
+        7) defaultPort=8080 ;;
+    esac
+    read -r -p "上游服务器端口[${defaultPort}]:" relayPort
+    relayPort=${relayPort:-${defaultPort}}
     if ! isValidPort "${relayPort}"; then
         echoContent red " ---> 端口必须为 1-65535"
         return 1
@@ -704,6 +718,43 @@ buildRelayOutbound() {
             relayBuiltProtocol="shadowsocks"
             relayBuiltLabel="Shadowsocks (${relayMethod})"
             ;;
+        6 | 7 | 8)
+            # Plain proxy upstreams. Authentication is optional; HTTPS is the
+            # HTTP proxy protocol inside TLS.
+            read -r -p "用户名[无认证可留空]:" relayUser
+            proxyUsers='[]'
+            if [[ -n "${relayUser}" ]]; then
+                read -r -s -p "密码:" relayPassword
+                echo
+                proxyUsers=$(jq -nc --arg user "${relayUser}" --arg pass "${relayPassword}" '[{user:$user,pass:$pass}]')
+            fi
+            proxyProtocol=http
+            relaySNI=
+            case ${protocolChoice} in
+                6)
+                    proxyProtocol=socks
+                    relayBuiltProtocol="socks5"
+                    relayBuiltLabel="SOCKS5"
+                    ;;
+                7)
+                    relayBuiltProtocol="http"
+                    relayBuiltLabel="HTTP 代理"
+                    ;;
+                8)
+                    read -r -p "SNI[默认使用上游地址]:" relaySNI
+                    relaySNI=${relaySNI:-${relayAddress}}
+                    relayBuiltProtocol="https"
+                    relayBuiltLabel="HTTPS 代理"
+                    ;;
+            esac
+            jq -n --arg tag "${outboundTag}" --arg protocol "${proxyProtocol}" --arg address "${relayAddress}" \
+                --argjson port "${relayPort}" --argjson users "${proxyUsers}" --arg sni "${relaySNI}" '
+            {outbounds:[({tag:$tag,protocol:$protocol,settings:{servers:[({address:$address,port:$port} +
+                if ($users | length) > 0 then {users:$users} else {} end)]}} +
+                if $sni == "" then {} else
+                    {streamSettings:{network:"tcp",security:"tls",tlsSettings:{serverName:$sni,allowInsecure:false}}}
+                end)]}' >"${outputFile}"
+            ;;
     esac
 
     relayBuiltAddress=${relayAddress}
@@ -721,7 +772,9 @@ rebuildRelayRouting() {
     [[ -f "${routingFile}" ]] || echo '{"routing":{"rules":[]}}' >"${routingFile}" || return 1
     ensureRelayStateV2 || return 1
     local relayRules managedTags newConfig
-    relayRules=$(jq '
+    syncRelayBlockedOutbound || return 1
+    # A profile blocked by the exit-IP guard routes to the blackhole outbound.
+    relayRules=$(jq --arg blockedTag "${relayBlockedOutboundTag}" '
         [.profiles[]? as $profile |
             $profile.selectors[]? |
             {profile:$profile,selector:.}
@@ -734,17 +787,23 @@ rebuildRelayRouting() {
         .profile as $profile |
         .selector as $selector |
         ($selector.users // []) as $users |
-        [({type:"field",inboundTag:$selector.inboundTags,network:"tcp",outboundTag:$profile.outboundTag} +
+        (if $profile.guard.blocked == true then $blockedTag else $profile.outboundTag end) as $outboundTag |
+        [({type:"field",inboundTag:$selector.inboundTags,network:"tcp",outboundTag:$outboundTag} +
             if ($users | length) > 0 then {user:$users} else {} end)] +
         (if $profile.udp.mode == "shared" then
-            [({type:"field",inboundTag:$selector.inboundTags,network:"udp",outboundTag:$profile.outboundTag} +
+            [({type:"field",inboundTag:$selector.inboundTags,network:"udp",outboundTag:$outboundTag} +
+                if ($users | length) > 0 then {user:$users} else {} end)]
+         elif $profile.udp.mode == "block" then
+            [({type:"field",inboundTag:$selector.inboundTags,network:"udp",outboundTag:$blockedTag} +
                 if ($users | length) > 0 then {user:$users} else {} end)]
          else [] end)
     ] | add // []' "${relayStateFile}") || return 1
     managedTags=$(jq '[.profiles[]?.outboundTag]' "${relayStateFile}") || return 1
-    newConfig=$(jq --argjson rules "${relayRules}" --argjson managedTags "${managedTags}" '
+    newConfig=$(jq --argjson rules "${relayRules}" --argjson managedTags "${managedTags}" \
+        --arg blockedTag "${relayBlockedOutboundTag}" '
         .routing.rules = ($rules + [.routing.rules[] |
             select((.outboundTag as $tag | ($managedTags | index($tag)) == null) and
+                   (.outboundTag != $blockedTag) and
                    (.outboundTag != "relay_outbound") and
                    (.outboundTag != "relay_tcp_outbound") and
                    (.outboundTag != "relay_udp_outbound") and
@@ -774,19 +833,37 @@ setupRelayManual() {
         rm -rf "${tempDir}"
         return 1
     }
+    # An HTTP proxy only tunnels TCP (CONNECT), so UDP cannot share it: it
+    # either leaves directly from this server or is dropped.
+    if [[ "${relayBuiltProtocol}" =~ ^https?$ ]]; then
+        local blockUdpStatus
+        echoContent yellow " ---> ${relayBuiltLabel}只能转发 TCP，UDP 无法通过此上游"
+        read -r -p "是否阻断这些入口的 UDP？[y/N，N=UDP 从本机直连]:" blockUdpStatus
+        relaySelectedUdpMode=direct
+        [[ "${blockUdpStatus}" =~ ^[Yy]$ ]] && relaySelectedUdpMode=block
+    fi
     profile=$(jq -n --arg id "${profileId}" --arg name "${profileName}" --argjson selectors "${relaySelectedSelectors}" \
         --arg outboundTag "${outboundTag}" --arg outboundFile "${outboundFile}" --arg protocol "${relayBuiltProtocol}" \
         --arg labelText "${relayBuiltLabel}" --arg address "${relayBuiltAddress}" --arg port "${relayBuiltPort}" \
         --arg bbrProfile "${relayBuiltBbrProfile}" --arg udpMode "${relaySelectedUdpMode}" '
         {id:$id,name:$name,source:"manual",selectors:$selectors,outboundTag:$outboundTag,outboundFile:$outboundFile,
          tcp:{mode:"relay",protocol:$protocol,"label":$labelText,address:$address,port:$port,bbrProfile:$bbrProfile},
-         udp:(if $udpMode == "shared" then {mode:"shared",protocol:$protocol,"label":$labelText,address:$address,port:$port,bbrProfile:$bbrProfile} else {mode:"direct",protocol:"","label":"直连",address:"",port:"",bbrProfile:""} end)}')
+         udp:(if $udpMode == "shared" then {mode:"shared",protocol:$protocol,"label":$labelText,address:$address,port:$port,bbrProfile:$bbrProfile}
+              elif $udpMode == "block" then {mode:"block",protocol:"","label":"阻断",address:"",port:"",bbrProfile:""}
+              else {mode:"direct",protocol:"","label":"直连",address:"",port:"",bbrProfile:""} end)}')
     activateRelayProfile "${profile}" "${generatedOutbound}" || {
         rm -rf "${tempDir}"
         return 1
     }
     rm -rf "${tempDir}"
     echoContent green " ---> 中转规则 ${profileName} 已启用"
+    if [[ "${relayBuiltProtocol}" =~ ^(socks5|https?)$ ]]; then
+        local guardStatus
+        read -r -p "是否启用出口IP守护（定时检查出口IP，变化或掉线时阻断该上游）？[y/N]:" guardStatus
+        if [[ "${guardStatus}" =~ ^[Yy]$ ]]; then
+            configureRelayGuard "${profileId}" || echoContent yellow " ---> 可稍后在中转管理的「出口IP守护」中重新设置"
+        fi
+    fi
 }
 
 selectRelayDestination() {
@@ -803,7 +880,10 @@ selectRelayDestination() {
     ' "${relayStateFile}"
     newOption=$((count + 1))
     echoContent yellow "${newOption}.新建上游"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择:" selection
+    menuNavigate "${selection}" && return 1
     if [[ ! "${selection}" =~ ^[0-9]+$ ]] || ((selection < 1 || selection > newOption)); then
         echoContent red " ---> 上游选项无效"
         return 1
@@ -837,8 +917,11 @@ setupRelay() {
     echoContent skyBlue "\n请选择上游配置来源"
     echoContent yellow "1.sing-box JSON 订阅中的 Shadowsocks / VLESS Reality 节点"
     echoContent yellow "2.手动输入上游节点"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     local relaySource profileName profileId
     read -r -p "请选择:" relaySource
+    menuNavigate "${relaySource}" && return
     [[ ! "${relaySource}" =~ ^[12]$ ]] && echoContent red " ---> 请输入 1-2" && return
     read -r -p "请输入规则名称[例:上游线路A/备用线路]:" profileName
     profileName=${profileName:-中转规则}
@@ -867,8 +950,12 @@ showRelayConfig() {
              else "全部 UUID" end)
         ) | join("\n")) +
         "\n   TCP : \(.value.tcp."label") -> \(.value.tcp.address):\(.value.tcp.port)\n" +
-        "   UDP : \(if .value.udp.mode == "shared" then (.value.udp."label" + " -> " + .value.udp.address + ":" + .value.udp.port) else "直连" end)\n" +
-        "   来源: \(if .value.source == "subscription" then "订阅自动更新" else "手动" end)"
+        "   UDP : \(if .value.udp.mode == "shared" then (.value.udp."label" + " -> " + .value.udp.address + ":" + .value.udp.port) elif .value.udp.mode == "block" then "阻断" else "直连" end)\n" +
+        "   来源: \(if .value.source == "subscription" then "订阅自动更新" else "手动" end)" +
+        (if .value.guard.enabled == true then
+            "\n   出口IP守护: 预期 \(.value.guard.expectedIp) / 每 \(.value.guard.intervalHours) 小时 / " +
+            (if .value.guard.blocked == true then "已阻断（\(.value.guard.reason)）" else "正常" end)
+         else "" end)
     ' "${relayStateFile}"
 }
 
@@ -995,7 +1082,10 @@ removeRelaySelector() {
             ([.value.users[] | displayUser] | join(", "))
          else "全部 UUID" end)
     ' <<<"${bindings}"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择要删除的入口规则:" selection
+    menuNavigate "${selection}" && return
     if [[ ! "${selection}" =~ ^[0-9]+$ ]] || ((selection < 1 || selection > count)); then
         echoContent red " ---> 入口规则选项无效"
         return
@@ -1016,7 +1106,10 @@ removeRelayProfile() {
     count=$(jq '.profiles | length' "${relayStateFile}")
     ((count == 0)) && echoContent yellow " ---> 当前没有中转上游" && return
     jq -r '.profiles | to_entries[] | "\(.key + 1).\(.value.name) [入口规则: \(.value.selectors | length) 条]"' "${relayStateFile}"
+    echoContent yellow "0.返回上一级"
+    echoContent yellow "00.返回主菜单"
     read -r -p "请选择要删除的上游[其全部入口规则也会删除]:" selection
+    menuNavigate "${selection}" && return
     if [[ ! "${selection}" =~ ^[0-9]+$ ]] || ((selection < 1 || selection > count)); then
         echoContent red " ---> 上游选项无效"
         return
@@ -1079,9 +1172,10 @@ manageRelay() {
         echoContent yellow "4.删除一条入口规则"
         echoContent yellow "5.删除一个上游"
         echoContent yellow "6.停用全部中转"
+        echoContent yellow "7.出口IP守护[SOCKS5 / HTTP / HTTPS 上游]"
         echoContent yellow "0.返回主菜单"
         echoContent red "=============================================================="
-        read -r -p "请选择:" relayType
+        read -r -p "请选择:" relayType || exit 0
         case ${relayType} in
             1) withRelayLock setupRelay ;;
             2) showRelayConfig ;;
@@ -1089,9 +1183,13 @@ manageRelay() {
             4) withRelayLock removeRelaySelector ;;
             5) withRelayLock removeRelayProfile ;;
             6) withRelayLock removeRelay ;;
+            7) manageRelayGuard ;;
             0) return ;;
-            *) echoContent red " ---> 请输入 0-6" ;;
+            *) echoContent red " ---> 请输入 0-7" ;;
         esac
+        # A step inside an action asked to go back: "上一级" is this menu.
+        [[ "${menuNav}" == "main" ]] && return 0
+        menuShowAgain && continue
         read -r -p "按回车键继续..."
     done
 }
